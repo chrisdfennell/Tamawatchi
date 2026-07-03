@@ -5,6 +5,10 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
+// (:glance)-annotated code is all that gets loaded in glance mode. Without the
+// annotations the entire app must fit the glance memory limit, which small
+// devices (e.g. Instinct, ~33 KB) can't hold.
+(:glance)
 class TamawatchiApp extends Application.AppBase {
     var pet;
 

@@ -2,31 +2,34 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Time;
 
-const KEY_VERSION = "stateVersion";
-const KEY_PET_TYPE = "petType";
-const KEY_NAME = "petName";
-const KEY_STAGE = "stage";
-const KEY_HUNGER = "hunger";
-const KEY_HAPPINESS = "happiness";
-const KEY_ENERGY = "energy";
-const KEY_HEALTH = "health";
-const KEY_CLEANLINESS = "cleanliness";
-const KEY_BIRTH = "birthTime";
-const KEY_LAST_UPDATE = "lastUpdate";
-const KEY_LAST_STEPS = "lastSteps";
-const KEY_NEGLECT = "neglectScore";
-const KEY_ALIVE = "alive";
-const KEY_SLEEP = "sleepUntil";
-const KEY_POOP = "poopCount";
-const KEY_POOPPROG = "poopProgress";
-const KEY_CARE = "careScore";
-const KEY_FORM = "form";
-const KEY_TRAIT = "trait";
-const KEY_GEN = "generation";
-const KEY_CHOSEN = "hasChosenPet";
-const KEY_HELP_SEEN = "helpSeen";
-const KEY_VIBES = "vibesEnabled";
+// (:glance)-annotated so the glance view can persist the pet within the glance
+// memory budget.
+(:glance) const KEY_VERSION = "stateVersion";
+(:glance) const KEY_PET_TYPE = "petType";
+(:glance) const KEY_NAME = "petName";
+(:glance) const KEY_STAGE = "stage";
+(:glance) const KEY_HUNGER = "hunger";
+(:glance) const KEY_HAPPINESS = "happiness";
+(:glance) const KEY_ENERGY = "energy";
+(:glance) const KEY_HEALTH = "health";
+(:glance) const KEY_CLEANLINESS = "cleanliness";
+(:glance) const KEY_BIRTH = "birthTime";
+(:glance) const KEY_LAST_UPDATE = "lastUpdate";
+(:glance) const KEY_LAST_STEPS = "lastSteps";
+(:glance) const KEY_NEGLECT = "neglectScore";
+(:glance) const KEY_ALIVE = "alive";
+(:glance) const KEY_SLEEP = "sleepUntil";
+(:glance) const KEY_POOP = "poopCount";
+(:glance) const KEY_POOPPROG = "poopProgress";
+(:glance) const KEY_CARE = "careScore";
+(:glance) const KEY_FORM = "form";
+(:glance) const KEY_TRAIT = "trait";
+(:glance) const KEY_GEN = "generation";
+(:glance) const KEY_CHOSEN = "hasChosenPet";
+(:glance) const KEY_HELP_SEEN = "helpSeen";
+(:glance) const KEY_VIBES = "vibesEnabled";
 
+(:glance)
 class StorageManager {
     static function hasPet() as Boolean {
         return Application.Storage.getValue(KEY_CHOSEN) == true;

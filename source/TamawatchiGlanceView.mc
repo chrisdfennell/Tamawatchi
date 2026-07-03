@@ -2,6 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
+(:glance)
 class TamawatchiGlanceView extends WatchUi.GlanceView {
     var pet as Pet;
 
@@ -10,11 +11,17 @@ class TamawatchiGlanceView extends WatchUi.GlanceView {
         pet = model;
     }
 
-    function onUpdate(dc as Dc) as Void {
+    // Advance/persist/republish once each time the glance becomes visible.
+    // This must NOT happen in onUpdate: the glance list redraws every frame
+    // while the user scrolls, and savePet writes ~21 storage keys per call,
+    // which makes dragging the glance list visibly lag.
+    function onShow() as Void {
         pet.updateFromClock();
         StorageManager.savePet(pet);
         PetComplication.publish(pet);
+    }
 
+    function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
         dc.setColor(0x0B0D12, 0x0B0D12);

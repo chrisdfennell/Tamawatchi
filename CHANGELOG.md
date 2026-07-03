@@ -7,6 +7,37 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-07-03
+
+### Added
+- **Visual overhaul** of the main scene and mini-games:
+  - Day and night skies (and the ground) now render as smooth **vertical
+    gradients**, with a warm glow around the sun and a soft halo around the moon.
+  - More varied **starfield** at night (small, medium, and shiny "+" stars).
+  - Clouds cast a subtle **drop shadow**.
+  - Stat meters are **rounded with a sheen highlight**; panels, help lines, and
+    buttons use rounded "glass" styling with highlighted borders.
+  - Mini-games got a gradient backdrop, a glowing reaction circle, and a
+    time-remaining bar that shifts **green → yellow → red**.
+
+### Fixed
+- **Glance lag** — dragging the glance list was very slow because the glance was
+  persisting the pet (21 storage writes) and republishing the complication on
+  *every frame*. It now refreshes once each time the glance is shown, making
+  scrolling smooth again. (This bug predates 1.4.0.)
+- The **crescent moon** no longer shows a dark disc punched through its halo —
+  the crescent mask now matches the halo color.
+- **Help-screen lines** size their boxes to the text, so longer lines like
+  "TAP / UP / DOWN: stats" no longer spill past the box edges.
+
+### Changed
+- **Backgrounds are now cached offscreen** (rendered once per day/night flip and
+  blitted per frame) so the new gradients cost nothing during animations and
+  mini-game redraws.
+- Glance-mode code is now scoped with `(:glance)` annotations, so only the pet
+  model and glance view count against the glance memory limit — this keeps small
+  devices (e.g. Instinct) well within budget as the app grows.
+
 ## [1.3.1] - 2026-06-19
 
 ### Fixed
@@ -95,7 +126,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   including time spent asleep, with persistent state across launches.
 - Touch routing: Care opens only from the button; tapping elsewhere opens Stats.
 
-[Unreleased]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.3.1...v1.4.0
+[1.3.1]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.0.1...v1.1.0

@@ -5,6 +5,56 @@ import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
+// The mini-game gradient backdrop is static, but the games redraw fast (the
+// catch game ticks every 60 ms), so it's rendered once into an offscreen
+// bitmap and blitted per frame instead of repainting the gradient strips.
+module GameBackground {
+    var cache = null;
+    var built = false;
+
+    function draw(dc as Dc, w as Number, h as Number) as Void {
+        if (!built) {
+            built = true;
+            cache = build(w, h);
+        }
+        if (cache != null) {
+            dc.drawBitmap(0, 0, cache);
+        } else {
+            paint(dc, w, h);
+        }
+    }
+
+    function build(w as Number, h as Number) {
+        try {
+            var ref = Graphics.createBufferedBitmap({:width => w, :height => h});
+            var bmp = ref.get();
+            if (bmp == null) {
+                return null;
+            }
+            paint(bmp.getDc(), w, h);
+            return ref;
+        } catch (ex) {
+            // Not enough memory for an offscreen buffer on this device;
+            // draw() falls back to painting the gradient directly.
+            return null;
+        }
+    }
+
+    // Vertical gradient from 0x0C192E (deep navy) to 0x22133D (dark purple).
+    function paint(dc as Dc, w as Number, h as Number) as Void {
+        var step = 2;
+        for (var i = 0; i < h; i += step) {
+            var frac = i.toFloat() / h.toFloat();
+            var r = (0x0C + (0x22 - 0x0C) * frac).toNumber();
+            var g = (0x19 + (0x13 - 0x19) * frac).toNumber();
+            var b = (0x2E + (0x3D - 0x2E) * frac).toNumber();
+            dc.setColor((r << 16) | (g << 8) | b, Graphics.COLOR_TRANSPARENT);
+            var rectH = (i + step > h) ? (h - i) : step;
+            dc.fillRectangle(0, i, w, rectH);
+        }
+    }
+}
+
 // Play launches one of several quick mini-games at random, so it stays fresh.
 // Each game applies a happiness reward (scaled by score) via pet.playResult().
 
@@ -123,8 +173,7 @@ class CatchGameView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
-        dc.setColor(0x10243A, 0x10243A);
-        dc.clear();
+        GameBackground.draw(dc, w, h);
         if (done) {
             drawResult(dc, w, h, "Nice!", score + "/" + rounds);
             return;
@@ -138,13 +187,21 @@ class CatchGameView extends WatchUi.View {
         var trackX = (w * 15) / 100;
         var trackW = (w * 70) / 100;
         var trackY = h / 2 + 8;
-        dc.setColor(0x2B3A52, Graphics.COLOR_TRANSPARENT);
+        
+        // Track background & border
+        dc.setColor(0x152138, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(trackX, trackY, trackW, 10, 5);
+        dc.setColor(0x24395E, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(trackX, trackY, trackW, 10, 5);
+        
+        // Target green zone
         var zoneX = trackX + (trackW * 38) / 100;
-        dc.setColor(0x73E09B, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0x4CD57D, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(zoneX, trackY, (trackW * 24) / 100, 10, 5);
+        
+        // Sliding ball
         var mx = trackX + (trackW * pos) / 100;
-        dc.setColor(0xDA3741, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0xFF4B5C, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(mx, trackY + 5, 9);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(mx - 3, trackY + 2, 2);
@@ -237,8 +294,7 @@ class ReflexGameView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
-        dc.setColor(0x10243A, 0x10243A);
-        dc.clear();
+        GameBackground.draw(dc, w, h);
         if (done) {
             drawResult(dc, w, h, "Sharp!", score + "/" + rounds);
             return;
@@ -249,10 +305,26 @@ class ReflexGameView extends WatchUi.View {
         dc.setColor(0xCFE8FF, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, (h * 28) / 100, Graphics.FONT_TINY, "Round " + (round + 1) + "/" + rounds + "   Score " + score, Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(green ? 0x73E09B : 0xDA3741, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(w / 2, h / 2 + 6, (w * 22) / 100);
+        var radius = (w * 22) / 100;
+        var cx = w / 2;
+        var cy = h / 2 + 6;
+        var color = green ? 0x4CD57D : 0xFF4B5C;
+        var darkColor = green ? 0x1A472E : 0x5C1C24;
+
+        // Outer glow circle
+        dc.setColor(darkColor, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, radius + 4);
+        
+        // Inner main circle
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, radius);
+
+        // Highlight ring on the edge
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h / 2 + 6, Graphics.FONT_SMALL, green ? "TAP!" : "wait", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawCircle(cx, cy, radius);
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cy, Graphics.FONT_SMALL, green ? "TAP!" : "wait", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         if (!result.equals("")) {
             dc.setColor(0xFFDD55, Graphics.COLOR_TRANSPARENT);
@@ -323,8 +395,7 @@ class MashGameView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
-        dc.setColor(0x10243A, 0x10243A);
-        dc.clear();
+        GameBackground.draw(dc, w, h);
         if (done) {
             drawResult(dc, w, h, "Whew!", taps + " taps");
             return;
@@ -336,16 +407,32 @@ class MashGameView extends WatchUi.View {
         dc.setColor(0xFFDD55, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h / 2 - 4, Graphics.FONT_NUMBER_MEDIUM, taps.format("%d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        // Time remaining bar
+        // Time remaining bar with dynamic colors
         var remain = endAt - System.getTimer();
         if (remain < 0) { remain = 0; }
         var barX = (w * 18) / 100;
         var barW = (w * 64) / 100;
         var barY = (h * 74) / 100;
-        dc.setColor(0x2B3A52, Graphics.COLOR_TRANSPARENT);
+
+        // Track background & border
+        dc.setColor(0x152138, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(barX, barY, barW, 10, 5);
-        dc.setColor(0x4CAAE8, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(barX, barY, (barW * remain) / DURATION, 10, 5);
+        dc.setColor(0x24395E, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(barX, barY, barW, 10, 5);
+
+        // Dynamic fill based on remaining time
+        var fillW = (barW * remain) / DURATION;
+        if (fillW > 0) {
+            var color = 0x4CD57D; // Green
+            var ratio = remain.toFloat() / DURATION.toFloat();
+            if (ratio < 0.25) {
+                color = 0xFF4B5C; // Red
+            } else if (ratio < 0.50) {
+                color = 0xFFE15D; // Yellow
+            }
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(barX, barY, fillW, 10, 5);
+        }
     }
 }
 

@@ -4,39 +4,42 @@ import Toybox.Sensor;
 import Toybox.System;
 import Toybox.Time;
 
-const PET_DOG = 0;
-const PET_CAT = 1;
-const PET_DRAGON = 2;
-const PET_PENGUIN = 3;
-const PET_FOX = 4;
+// Everything here is (:glance)-annotated: the glance view drives the pet model,
+// so it must all be loadable inside the glance memory budget.
+(:glance) const PET_DOG = 0;
+(:glance) const PET_CAT = 1;
+(:glance) const PET_DRAGON = 2;
+(:glance) const PET_PENGUIN = 3;
+(:glance) const PET_FOX = 4;
 
-const STAGE_EGG = 0;
-const STAGE_BABY = 1;
-const STAGE_TEEN = 2;
-const STAGE_ADULT = 3;
+(:glance) const STAGE_EGG = 0;
+(:glance) const STAGE_BABY = 1;
+(:glance) const STAGE_TEEN = 2;
+(:glance) const STAGE_ADULT = 3;
 
-const MOOD_IDLE = 0;
-const MOOD_HAPPY = 1;
-const MOOD_SAD = 2;
-const MOOD_SLEEP = 3;
-const MOOD_SICK = 4;
-const MOOD_GHOST = 5;
+(:glance) const MOOD_IDLE = 0;
+(:glance) const MOOD_HAPPY = 1;
+(:glance) const MOOD_SAD = 2;
+(:glance) const MOOD_SLEEP = 3;
+(:glance) const MOOD_SICK = 4;
+(:glance) const MOOD_GHOST = 5;
 
-const SLEEP_SECONDS = 3 * 3600;
-const MAX_POOP = 4;
+(:glance) const SLEEP_SECONDS = 3 * 3600;
+(:glance) const MAX_POOP = 4;
 
 // Adult form, decided by how well the pet was cared for as it grew up.
-const FORM_NEUTRAL = 0;
-const FORM_RADIANT = 1;
-const FORM_GRUMPY = 2;
+(:glance) const FORM_NEUTRAL = 0;
+(:glance) const FORM_RADIANT = 1;
+(:glance) const FORM_GRUMPY = 2;
 
 // Inherited trait passed to the next generation; each eases one stat's decay.
-const TRAIT_NONE = 0;
-const TRAIT_HARDY = 1;      // health
-const TRAIT_CHEERFUL = 2;   // happiness
-const TRAIT_TIDY = 3;       // cleanliness
-const TRAIT_ENERGETIC = 4;  // energy
+(:glance) const TRAIT_NONE = 0;
+(:glance) const TRAIT_HARDY = 1;      // health
+(:glance) const TRAIT_CHEERFUL = 2;   // happiness
+(:glance) const TRAIT_TIDY = 3;       // cleanliness
+(:glance) const TRAIT_ENERGETIC = 4;  // energy
 
+(:glance)
 class Pet {
     var petType = PET_CAT;
     var name = "Cat";

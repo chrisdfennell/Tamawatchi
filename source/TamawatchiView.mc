@@ -33,6 +33,12 @@ class TamawatchiView extends WatchUi.View {
     var spriteCache = null;
     var spriteCacheId = null;
 
+    // The day/night backdrop is static between day-night flips, so it's
+    // rendered once into an offscreen bitmap and blitted on each redraw
+    // instead of repainting the gradient strips every frame.
+    var bgCache = null;
+    var bgCacheKey = -1;   // 0 = day, 1 = night, -1 = not built yet
+
     function initialize(model as Pet) {
         View.initialize();
         pet = model;
@@ -310,51 +316,161 @@ class TamawatchiView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    function interpolateColor(color1 as Number, color2 as Number, fraction as Float) as Number {
+        var r1 = (color1 >> 16) & 0xFF;
+        var g1 = (color1 >> 8) & 0xFF;
+        var b1 = color1 & 0xFF;
+
+        var r2 = (color2 >> 16) & 0xFF;
+        var g2 = (color2 >> 8) & 0xFF;
+        var b2 = color2 & 0xFF;
+
+        var r = (r1 + (r2 - r1) * fraction).toNumber();
+        var g = (g1 + (g2 - g1) * fraction).toNumber();
+        var b = (b1 + (b2 - b1) * fraction).toNumber();
+
+        return (r << 16) | (g << 8) | b;
+    }
+
+    function drawVerticalGradient(dc as Dc, x as Number, y as Number, w as Number, h as Number, color1 as Number, color2 as Number) as Void {
+        var step = 2;
+        for (var i = 0; i < h; i += step) {
+            var fraction = i.toFloat() / h.toFloat();
+            var color = interpolateColor(color1, color2, fraction);
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            var rectH = (i + step > h) ? (h - i) : step;
+            dc.fillRectangle(x, y + i, w, rectH);
+        }
+    }
+
     function drawBackground(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
+        var clock = System.getClockTime();
+        var night = (clock.hour >= 20 || clock.hour < 6);
+        var key = night ? 1 : 0;
+
+        if (bgCacheKey != key) {
+            bgCache = buildBackgroundBitmap(w, h, night);
+            bgCacheKey = key;
+        }
+        if (bgCache != null) {
+            dc.drawBitmap(0, 0, bgCache);
+        } else {
+            paintBackground(dc, w, h, night);
+        }
+    }
+
+    function buildBackgroundBitmap(w as Number, h as Number, night as Boolean) {
+        try {
+            var ref = Graphics.createBufferedBitmap({:width => w, :height => h});
+            var bmp = ref.get();
+            if (bmp == null) {
+                return null;
+            }
+            paintBackground(bmp.getDc(), w, h, night);
+            return ref;
+        } catch (ex) {
+            // Not enough memory for an offscreen buffer on this device;
+            // drawBackground falls back to painting the scene directly.
+            return null;
+        }
+    }
+
+    function paintBackground(dc as Dc, w as Number, h as Number, night as Boolean) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
 
-        var clock = System.getClockTime();
-        var night = (clock.hour >= 20 || clock.hour < 6);
         var groundY = (h * 72) / 100;
 
-        // Sky
-        dc.setColor(night ? 0x0E1430 : 0x7BD2F6, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, 0, w, groundY);
+        // Sky Vertical Gradient
+        if (night) {
+            drawVerticalGradient(dc, 0, 0, w, groundY, 0x060A17, 0x1B2C4E);
+        } else {
+            drawVerticalGradient(dc, 0, 0, w, groundY, 0x1167B1, 0x7BD2F6);
+        }
 
         if (night) {
-            // Stars (fixed positions so they don't flicker around)
+            // Stars with varied designs and positions
+            var sx = [12, 30, 52, 70, 90, 60, 38, 80, 22, 45, 85];
+            var sy = [18, 40, 14, 34, 22, 56, 60, 50, 48, 25, 62];
+            // 1=small, 2=med, 3=shiny. Keep the shiny "+" stars away from the
+            // top-center strip: it's the only sliver of sky visible above the
+            // help overlay, where a lone "+" reads as a rendering artifact.
+            var sizes = [1, 2, 2, 1, 3, 1, 3, 1, 2, 1, 2];
             dc.setColor(0xEDEFF7, Graphics.COLOR_TRANSPARENT);
-            var sx = [12, 30, 52, 70, 90, 60, 38, 80];
-            var sy = [18, 40, 14, 34, 22, 56, 60, 50];
             for (var i = 0; i < sx.size(); i++) {
-                dc.fillRectangle((w * sx[i]) / 100, (groundY * sy[i]) / 100, 2, 2);
+                var px = (w * sx[i]) / 100;
+                var py = (groundY * sy[i]) / 100;
+                if (sizes[i] == 1) {
+                    dc.fillRectangle(px, py, 1, 1);
+                } else if (sizes[i] == 2) {
+                    dc.fillRectangle(px, py, 2, 2);
+                } else {
+                    // Shiny star (+)
+                    dc.fillRectangle(px - 2, py, 6, 2);
+                    dc.fillRectangle(px, py - 2, 2, 6);
+                }
             }
-            // Crescent moon
+
+            // Crescent moon with soft glow
+            var moonX = (w * 78) / 100;
+            var moonY = (h * 20) / 100;
+            
+            // Soft moon halo
+            dc.setColor(0x1B2E5C, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(moonX, moonY, 19);
+
+            // Crescent moon body
             dc.setColor(0xF2EFD0, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle((w * 78) / 100, (h * 20) / 100, 13);
-            dc.setColor(0x0E1430, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle((w * 82) / 100, (h * 18) / 100, 11);
+            dc.fillCircle(moonX, moonY, 13);
+            
+            // Masking circle to create the crescent. It sits entirely inside
+            // the halo, so it must match the halo color, not the sky.
+            dc.setColor(0x1B2E5C, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(moonX + 4, moonY - 2, 11);
         } else {
-            // Sun
+            // Sun with warm glow
+            var sunX = (w * 80) / 100;
+            var sunY = (h * 19) / 100;
+            
+            // Soft sun halo
+            dc.setColor(0xFFEE99, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(sunX, sunY, 23);
+            
+            // Sun core
             dc.setColor(0xFFE36E, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle((w * 80) / 100, (h * 19) / 100, 16);
+            dc.fillCircle(sunX, sunY, 16);
+
             // Clouds
-            dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
             drawCloud(dc, (w * 24) / 100, (h * 18) / 100);
             drawCloud(dc, (w * 52) / 100, (h * 30) / 100);
         }
 
-        // Ground
-        dc.setColor(night ? 0x223046 : 0x5FBE53, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, groundY, w, h - groundY);
-        dc.setColor(night ? 0x2C3C58 : 0x4FA646, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, groundY, w, 4);
+        // Ground Gradient
+        if (night) {
+            drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x1C2B36, 0x0E181D);
+        } else {
+            drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x51BD44, 0x277A1D);
+        }
+        
+        // Ground highlight edge
+        dc.setColor(night ? 0x2E414F : 0x6FE361, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, groundY, w, 3);
     }
 
     function drawCloud(dc as Dc, cx as Number, cy as Number) as Void {
+        // Draw cloud drop shadow first
+        dc.setColor(0x5A9CC4, Graphics.COLOR_TRANSPARENT);
+        var ox = 2;
+        var oy = 2;
+        dc.fillCircle(cx + ox, cy + oy, 9);
+        dc.fillCircle(cx + 11 + ox, cy + 2 + oy, 11);
+        dc.fillCircle(cx + 24 + ox, cy + oy, 8);
+        dc.fillRectangle(cx + ox, cy + oy, 24, 10);
+
+        // Draw cloud body
+        dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx, cy, 9);
         dc.fillCircle(cx + 11, cy + 2, 11);
         dc.fillCircle(cx + 24, cy, 8);
@@ -452,25 +568,28 @@ class TamawatchiView extends WatchUi.View {
     // Live activity readout (steps / heart rate / happiness) along the bottom.
     function drawActivityPanel(dc as Dc, w as Number, h as Number, panelTop as Number) as Void {
         var panelH = h - panelTop;
-        dc.setColor(0x3E8E3A, Graphics.COLOR_TRANSPARENT);
+        // Glassmorphic panel background
+        dc.setColor(0x0C1524, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, panelTop, w, panelH);
-        dc.setColor(0x5FBE53, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, panelTop, w, 3);
+        
+        // Highlight top border line of the panel
+        dc.setColor(0x24395E, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, panelTop, w, 2);
 
         var steps = pet.readSteps();
         var hr = pet.readHeartRate();
         var hrText = (hr != null && hr > 0) ? (hr.format("%d") + " bpm") : "--";
 
-        var iconX = (w / 2) - 66;
-        var textX = (w / 2) - 50;
+        var iconX = (w / 2) - 58;
+        var textX = (w / 2) - 42;
         var rowGap = panelH / 4;
         var r1 = panelTop + rowGap;
         var r2 = panelTop + rowGap * 2;
         var r3 = panelTop + rowGap * 3;
 
-        drawFeetIcon(dc, iconX, r1);
-        drawHeartIcon(dc, iconX, r2);
-        drawStarIcon(dc, iconX, r3);
+        drawPawIcon(dc, iconX, r1 - 1);
+        drawHeartIcon(dc, iconX, r2 - 1);
+        drawStarIcon(dc, iconX, r3 - 1);
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(textX, r1, Graphics.FONT_TINY, "STEPS: " + commafy(steps), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -479,33 +598,37 @@ class TamawatchiView extends WatchUi.View {
     }
 
     function drawPromptPanel(dc as Dc, w as Number, h as Number, panelTop as Number, line1 as String, line2 as String) as Void {
-        dc.setColor(0x3E8E3A, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0x0C1524, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, panelTop, w, h - panelTop);
-        dc.setColor(0x5FBE53, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, panelTop, w, 3);
+        dc.setColor(0x24395E, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, panelTop, w, 2);
         var midY = panelTop + (h - panelTop) / 2;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, midY - 11, Graphics.FONT_TINY, line1, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.drawText(w / 2, midY + 11, Graphics.FONT_TINY, line2, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    function drawFeetIcon(dc as Dc, cx as Number, cy as Number) as Void {
+    function drawPawIcon(dc as Dc, cx as Number, cy as Number) as Void {
         dc.setColor(0x9FD8FF, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(cx - 5, cy - 5, 4, 7, 2);
-        dc.fillCircle(cx - 3, cy - 5, 2);
-        dc.fillRoundedRectangle(cx + 1, cy - 1, 4, 7, 2);
-        dc.fillCircle(cx + 3, cy - 1, 2);
+        // Main pad
+        dc.fillRoundedRectangle(cx - 4, cy, 8, 5, 2);
+        dc.fillCircle(cx, cy + 1, 4);
+        // 4 toes
+        dc.fillCircle(cx - 4, cy - 4, 2);
+        dc.fillCircle(cx - 1, cy - 6, 2);
+        dc.fillCircle(cx + 2, cy - 6, 2);
+        dc.fillCircle(cx + 5, cy - 4, 2);
     }
 
     function drawHeartIcon(dc as Dc, cx as Number, cy as Number) as Void {
-        dc.setColor(0xDA3741, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0xFF4B5C, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx - 3, cy - 2, 3);
         dc.fillCircle(cx + 3, cy - 2, 3);
         dc.fillPolygon([[cx - 6, cy - 1], [cx + 6, cy - 1], [cx, cy + 6]]);
     }
 
     function drawStarIcon(dc as Dc, cx as Number, cy as Number) as Void {
-        dc.setColor(0xFFD23F, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0xFFE15D, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon([
             [cx, cy - 6], [cx + 2, cy - 2], [cx + 6, cy - 2], [cx + 3, cy + 1],
             [cx + 4, cy + 5], [cx, cy + 3], [cx - 4, cy + 5], [cx - 3, cy + 1],
@@ -544,10 +667,16 @@ class TamawatchiView extends WatchUi.View {
 
     function drawHelpLine(dc as Dc, y as Number, text as String) as Void {
         var w = dc.getWidth();
-        var boxW = 142;
+        // Size the box to the text so long lines don't spill past the edges.
+        var boxW = dc.getTextWidthInPixels(text, Graphics.FONT_TINY) + 20;
+        if (boxW > w - 12) {
+            boxW = w - 12;
+        }
         var x = (w - boxW) / 2;
-        dc.setColor(0x2B2227, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x, y, boxW, 20);
+        dc.setColor(0x152138, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, boxW, 20, 10);
+        dc.setColor(0x2A4570, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(x, y, boxW, 20, 10);
         dc.setColor(0xFFDD55, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, y - 1, Graphics.FONT_TINY, text, Graphics.TEXT_JUSTIFY_CENTER);
     }
@@ -578,7 +707,7 @@ class TamawatchiView extends WatchUi.View {
         var rowW = iconSize + pad + barW + 6 + valW;
         var x = (w - rowW) / 2;
 
-        // Dark panel behind the bars so they stay readable over the day/night scene.
+        // Dark glass panel behind the bars with highlighted border.
         var panelX = x - 12;
         var panelW = rowW + 24;
         if (panelX < 4) {
@@ -586,8 +715,10 @@ class TamawatchiView extends WatchUi.View {
             panelW = w - 8;
         }
         var panelTop = top + 40;
-        dc.setColor(0x0E1B2E, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0x0A1424, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(panelX, panelTop, panelW, safeBottom(dc) + 2 - panelTop, 10);
+        dc.setColor(0x24395E, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(panelX, panelTop, panelW, safeBottom(dc) + 2 - panelTop, 10);
 
         dc.setColor(0xFFDD55, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, top + 24, Graphics.FONT_XTINY, shortMessage(), Graphics.TEXT_JUSTIFY_CENTER);
@@ -598,7 +729,7 @@ class TamawatchiView extends WatchUi.View {
         var y = regionTop + (gap / 2) - 4;
 
         drawStatFull(dc, x, y, iconSize, pad, barW, STAT_HUNGER, pet.hunger, 0xFFDD55);
-        drawStatFull(dc, x, y + gap, iconSize, pad, barW, STAT_HAPPY, pet.happiness, 0xDA3741);
+        drawStatFull(dc, x, y + gap, iconSize, pad, barW, STAT_HAPPY, pet.happiness, 0xFF4B5C);
         drawStatFull(dc, x, y + gap * 2, iconSize, pad, barW, STAT_ENERGY, pet.energy, 0x4CAAE8);
         drawStatFull(dc, x, y + gap * 3, iconSize, pad, barW, STAT_HEALTH, pet.health, 0x73E09B);
         drawStatFull(dc, x, y + gap * 4, iconSize, pad, barW, STAT_CLEAN, pet.cleanliness, 0xFFF0CC);
@@ -653,11 +784,25 @@ class TamawatchiView extends WatchUi.View {
     }
 
     function drawMeter(dc as Dc, x as Number, y as Number, w as Number, value as Numeric, color as Number) as Void {
-        var fill = (((w - 2) * value) / 100).toNumber();
-        dc.setColor(0x2B2227, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x, y, w, 7);
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x + 1, y + 1, fill, 5);
+        // Draw background track (fully rounded)
+        dc.setColor(0x151B28, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, w, 8, 4);
+        
+        // Draw the fill
+        var fill = ((w * value) / 100).toNumber();
+        if (fill > 0) {
+            if (fill < 8) { fill = 8; }
+            if (fill > w) { fill = w; }
+            
+            // Draw base fill
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, y, fill, 8, 4);
+            
+            // Draw a light sheen highlight on the top half for 3D look
+            var sheenColor = interpolateColor(color, 0xFFFFFF, 0.35);
+            dc.setColor(sheenColor, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, y, fill, 3, 2);
+        }
     }
 
     // ---- Care action animations -------------------------------------------
@@ -802,12 +947,16 @@ class TamawatchiView extends WatchUi.View {
     function drawMedicineAnim(dc as Dc, cx as Number, petCy as Number) as Void {
         var by = petCy - 30;
         var bob = (animStep % 2 == 0) ? 0 : -3;
+        // White half (right)
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - 13, by + bob, 26, 11, 5);
-        dc.setColor(0xDA3741, Graphics.COLOR_TRANSPARENT);
+        // Red half (left)
+        dc.setColor(0xFF4B5C, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - 13, by + bob, 13, 11, 5);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(cx - 8, by + bob + 4, 3, 3);
+        // Restore rounded shape for left side by drawing outline
+        dc.setColor(0x990011, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(cx - 13, by + bob, 26, 11, 5);
+        
         if (animStep >= animMax - 2) {
             drawSparkles(dc, cx, by - 6);
         }
@@ -889,7 +1038,19 @@ class TamawatchiView extends WatchUi.View {
         var bounce = animStep % 4;
         if (bounce == 3) { bounce = 1; }
         var by = cy + 30 - bounce * 12;
-        dc.setColor(0xDA3741, Graphics.COLOR_TRANSPARENT);
+        
+        // Motion trail shadow (faint grey dot behind it)
+        if (animStep > 0) {
+            var prevBx = cx - 44 + ((animStep - 1) * 88 / animMax);
+            var prevBounce = (animStep - 1) % 4;
+            if (prevBounce == 3) { prevBounce = 1; }
+            var prevBy = cy + 30 - prevBounce * 12;
+            dc.setColor(0x1B2C4E, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(prevBx, prevBy, 5);
+        }
+        
+        // Main ball
+        dc.setColor(0xFF4B5C, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(bx, by, 7);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(bx - 2, by - 2, 2);
@@ -907,8 +1068,10 @@ class TamawatchiView extends WatchUi.View {
 
     function drawPill(dc as Dc, cx as Number, y as Number, label as String) as Void {
         var w = minNum(dc.getWidth() - 118, 104);
-        dc.setColor(0x2B2227, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(cx - (w / 2), y, w, 24);
+        dc.setColor(0x1A284C, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(cx - (w / 2), y, w, 24, 12);
+        dc.setColor(0x3A5C9B, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(cx - (w / 2), y, w, 24, 12);
         dc.setColor(0xFFDD55, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, y - 4, Graphics.FONT_SMALL, label, Graphics.TEXT_JUSTIFY_CENTER);
     }
