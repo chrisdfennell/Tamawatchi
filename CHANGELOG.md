@@ -7,6 +7,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-07-03
+
+### Added
+- **Real weather in the pet's world** — the scene now reflects actual conditions
+  from the watch's weather service: overcast skies with heavy clouds, animated
+  falling rain, and snow with a snow-covered ground (checked every 10 minutes).
+- **Sleep sync** — the pet now keeps its owner's schedule: it settles down
+  inside the user's sleep window from their Garmin Connect profile (falling
+  back to 22:00–06:00) and sleeps until their usual wake time, instead of only
+  nodding off when exhausted at a hardcoded hour.
+- **Background refresh** — a background temporal event advances the pet and
+  republishes the watch-face complication every ~15 minutes, so the pet's state
+  and complication stay live even when the app is closed.
+
+### Changed
+- The app now requests the **Background** and **UserProfile** permissions (for
+  the background refresh and sleep sync above) — updating shows a one-time
+  permission notice.
+
 ## [1.4.0] - 2026-07-03
 
 ### Added
@@ -126,7 +145,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   including time spent asleep, with persistent state across launches.
 - Touch routing: Care opens only from the button; tapping elsewhere opens Stats.
 
-[Unreleased]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/chrisdfennell/Tamawatchi/compare/v1.2.1...v1.3.0

@@ -2,34 +2,34 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Time;
 
-// (:glance)-annotated so the glance view can persist the pet within the glance
+// (:glance, :background)-annotated so the glance view can persist the pet within the glance
 // memory budget.
-(:glance) const KEY_VERSION = "stateVersion";
-(:glance) const KEY_PET_TYPE = "petType";
-(:glance) const KEY_NAME = "petName";
-(:glance) const KEY_STAGE = "stage";
-(:glance) const KEY_HUNGER = "hunger";
-(:glance) const KEY_HAPPINESS = "happiness";
-(:glance) const KEY_ENERGY = "energy";
-(:glance) const KEY_HEALTH = "health";
-(:glance) const KEY_CLEANLINESS = "cleanliness";
-(:glance) const KEY_BIRTH = "birthTime";
-(:glance) const KEY_LAST_UPDATE = "lastUpdate";
-(:glance) const KEY_LAST_STEPS = "lastSteps";
-(:glance) const KEY_NEGLECT = "neglectScore";
-(:glance) const KEY_ALIVE = "alive";
-(:glance) const KEY_SLEEP = "sleepUntil";
-(:glance) const KEY_POOP = "poopCount";
-(:glance) const KEY_POOPPROG = "poopProgress";
-(:glance) const KEY_CARE = "careScore";
-(:glance) const KEY_FORM = "form";
-(:glance) const KEY_TRAIT = "trait";
-(:glance) const KEY_GEN = "generation";
-(:glance) const KEY_CHOSEN = "hasChosenPet";
-(:glance) const KEY_HELP_SEEN = "helpSeen";
-(:glance) const KEY_VIBES = "vibesEnabled";
+(:glance, :background) const KEY_VERSION = "stateVersion";
+(:glance, :background) const KEY_PET_TYPE = "petType";
+(:glance, :background) const KEY_NAME = "petName";
+(:glance, :background) const KEY_STAGE = "stage";
+(:glance, :background) const KEY_HUNGER = "hunger";
+(:glance, :background) const KEY_HAPPINESS = "happiness";
+(:glance, :background) const KEY_ENERGY = "energy";
+(:glance, :background) const KEY_HEALTH = "health";
+(:glance, :background) const KEY_CLEANLINESS = "cleanliness";
+(:glance, :background) const KEY_BIRTH = "birthTime";
+(:glance, :background) const KEY_LAST_UPDATE = "lastUpdate";
+(:glance, :background) const KEY_LAST_STEPS = "lastSteps";
+(:glance, :background) const KEY_NEGLECT = "neglectScore";
+(:glance, :background) const KEY_ALIVE = "alive";
+(:glance, :background) const KEY_SLEEP = "sleepUntil";
+(:glance, :background) const KEY_POOP = "poopCount";
+(:glance, :background) const KEY_POOPPROG = "poopProgress";
+(:glance, :background) const KEY_CARE = "careScore";
+(:glance, :background) const KEY_FORM = "form";
+(:glance, :background) const KEY_TRAIT = "trait";
+(:glance, :background) const KEY_GEN = "generation";
+(:glance, :background) const KEY_CHOSEN = "hasChosenPet";
+(:glance, :background) const KEY_HELP_SEEN = "helpSeen";
+(:glance, :background) const KEY_VIBES = "vibesEnabled";
 
-(:glance)
+(:glance, :background)
 class StorageManager {
     static function hasPet() as Boolean {
         return Application.Storage.getValue(KEY_CHOSEN) == true;

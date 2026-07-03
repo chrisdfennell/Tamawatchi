@@ -7,6 +7,7 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
+import Toybox.Weather;
 
 class TamawatchiView extends WatchUi.View {
     const SCREEN_PET = 0;
@@ -33,11 +34,19 @@ class TamawatchiView extends WatchUi.View {
     var spriteCache = null;
     var spriteCacheId = null;
 
-    // The day/night backdrop is static between day-night flips, so it's
-    // rendered once into an offscreen bitmap and blitted on each redraw
+    // The day/night backdrop is static between day-night or weather flips, so
+    // it's rendered once into an offscreen bitmap and blitted on each redraw
     // instead of repainting the gradient strips every frame.
     var bgCache = null;
-    var bgCacheKey = -1;   // 0 = day, 1 = night, -1 = not built yet
+    var bgCacheKey = -1;   // (night 0/1) * 4 + weather kind, -1 = not built yet
+
+    // Real-world weather shown in the pet's scene, re-read every 10 minutes.
+    const WX_CLEAR = 0;
+    const WX_CLOUDY = 1;
+    const WX_RAIN = 2;
+    const WX_SNOW = 3;
+    var weatherKind = 0;
+    var weatherCheckedAt = 0;
 
     function initialize(model as Pet) {
         View.initialize();
@@ -348,27 +357,31 @@ class TamawatchiView extends WatchUi.View {
         var h = dc.getHeight();
         var clock = System.getClockTime();
         var night = (clock.hour >= 20 || clock.hour < 6);
-        var key = night ? 1 : 0;
+        var wx = currentWeatherKind();
+        var key = (night ? 1 : 0) * 4 + wx;
 
         if (bgCacheKey != key) {
-            bgCache = buildBackgroundBitmap(w, h, night);
+            bgCache = buildBackgroundBitmap(w, h, night, wx);
             bgCacheKey = key;
         }
         if (bgCache != null) {
             dc.drawBitmap(0, 0, bgCache);
         } else {
-            paintBackground(dc, w, h, night);
+            paintBackground(dc, w, h, night, wx);
         }
+
+        // Rain/snow is the only animated part, drawn over the cached backdrop.
+        drawPrecipitation(dc, w, h, wx, night);
     }
 
-    function buildBackgroundBitmap(w as Number, h as Number, night as Boolean) {
+    function buildBackgroundBitmap(w as Number, h as Number, night as Boolean, wx as Number) {
         try {
             var ref = Graphics.createBufferedBitmap({:width => w, :height => h});
             var bmp = ref.get();
             if (bmp == null) {
                 return null;
             }
-            paintBackground(bmp.getDc(), w, h, night);
+            paintBackground(bmp.getDc(), w, h, night, wx);
             return ref;
         } catch (ex) {
             // Not enough memory for an offscreen buffer on this device;
@@ -377,20 +390,28 @@ class TamawatchiView extends WatchUi.View {
         }
     }
 
-    function paintBackground(dc as Dc, w as Number, h as Number, night as Boolean) as Void {
+    function paintBackground(dc as Dc, w as Number, h as Number, night as Boolean, wx as Number) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
 
         var groundY = (h * 72) / 100;
+        var overcast = (wx != WX_CLEAR);
 
         // Sky Vertical Gradient
         if (night) {
             drawVerticalGradient(dc, 0, 0, w, groundY, 0x060A17, 0x1B2C4E);
+        } else if (overcast) {
+            drawVerticalGradient(dc, 0, 0, w, groundY, 0x46586B, 0x93A6B4);
         } else {
             drawVerticalGradient(dc, 0, 0, w, groundY, 0x1167B1, 0x7BD2F6);
         }
 
-        if (night) {
+        if (night && overcast) {
+            // Clouded-over night: no stars or moon, just heavy dark clouds.
+            drawCloud(dc, (w * 20) / 100, (h * 16) / 100, 0x2E3E56, 0x1C2A3E);
+            drawCloud(dc, (w * 58) / 100, (h * 24) / 100, 0x2E3E56, 0x1C2A3E);
+            drawCloud(dc, (w * 40) / 100, (h * 9) / 100, 0x27354A, 0x182435);
+        } else if (night) {
             // Stars with varied designs and positions
             var sx = [12, 30, 52, 70, 90, 60, 38, 80, 22, 45, 85];
             var sy = [18, 40, 14, 34, 22, 56, 60, 50, 48, 25, 62];
@@ -429,39 +450,53 @@ class TamawatchiView extends WatchUi.View {
             // the halo, so it must match the halo color, not the sky.
             dc.setColor(0x1B2E5C, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(moonX + 4, moonY - 2, 11);
+        } else if (overcast) {
+            // Grey daytime: no sun, extra heavy clouds.
+            drawCloud(dc, (w * 18) / 100, (h * 15) / 100, 0xC3CDD6, 0x8595A5);
+            drawCloud(dc, (w * 56) / 100, (h * 24) / 100, 0xC3CDD6, 0x8595A5);
+            drawCloud(dc, (w * 74) / 100, (h * 12) / 100, 0xB2BFCB, 0x76879A);
+            drawCloud(dc, (w * 34) / 100, (h * 32) / 100, 0xD2DAE2, 0x93A3B2);
         } else {
             // Sun with warm glow
             var sunX = (w * 80) / 100;
             var sunY = (h * 19) / 100;
-            
+
             // Soft sun halo
             dc.setColor(0xFFEE99, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(sunX, sunY, 23);
-            
+
             // Sun core
             dc.setColor(0xFFE36E, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(sunX, sunY, 16);
 
             // Clouds
-            drawCloud(dc, (w * 24) / 100, (h * 18) / 100);
-            drawCloud(dc, (w * 52) / 100, (h * 30) / 100);
+            drawCloud(dc, (w * 24) / 100, (h * 18) / 100, 0xFFFFFF, 0x5A9CC4);
+            drawCloud(dc, (w * 52) / 100, (h * 30) / 100, 0xFFFFFF, 0x5A9CC4);
         }
 
-        // Ground Gradient
-        if (night) {
-            drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x1C2B36, 0x0E181D);
+        // Ground Gradient (snow-covered when it's snowing)
+        if (wx == WX_SNOW) {
+            if (night) {
+                drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x4A5C6E, 0x2C3A48);
+            } else {
+                drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0xE8F1F7, 0xB6C9D6);
+            }
+            dc.setColor(night ? 0x6B8092 : 0xF7FBFF, Graphics.COLOR_TRANSPARENT);
         } else {
-            drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x51BD44, 0x277A1D);
+            if (night) {
+                drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x1C2B36, 0x0E181D);
+            } else {
+                drawVerticalGradient(dc, 0, groundY, w, h - groundY, 0x51BD44, 0x277A1D);
+            }
+            dc.setColor(night ? 0x2E414F : 0x6FE361, Graphics.COLOR_TRANSPARENT);
         }
-        
-        // Ground highlight edge
-        dc.setColor(night ? 0x2E414F : 0x6FE361, Graphics.COLOR_TRANSPARENT);
+        // Ground highlight edge (color chosen above)
         dc.fillRectangle(0, groundY, w, 3);
     }
 
-    function drawCloud(dc as Dc, cx as Number, cy as Number) as Void {
+    function drawCloud(dc as Dc, cx as Number, cy as Number, body as Number, shadow as Number) as Void {
         // Draw cloud drop shadow first
-        dc.setColor(0x5A9CC4, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(shadow, Graphics.COLOR_TRANSPARENT);
         var ox = 2;
         var oy = 2;
         dc.fillCircle(cx + ox, cy + oy, 9);
@@ -470,11 +505,111 @@ class TamawatchiView extends WatchUi.View {
         dc.fillRectangle(cx + ox, cy + oy, 24, 10);
 
         // Draw cloud body
-        dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(body, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx, cy, 9);
         dc.fillCircle(cx + 11, cy + 2, 11);
         dc.fillCircle(cx + 24, cy, 8);
         dc.fillRectangle(cx, cy, 24, 10);
+    }
+
+    // Falling rain streaks / snowflakes over the whole scene, stepped along by
+    // the 1 Hz frame counter. Kept out of the cached backdrop so it animates.
+    function drawPrecipitation(dc as Dc, w as Number, h as Number, wx as Number, night as Boolean) as Void {
+        if (wx != WX_RAIN && wx != WX_SNOW) {
+            return;
+        }
+        var xs = [8, 20, 34, 47, 60, 72, 85, 14, 41, 66, 92, 27, 54, 79];
+        var ys = [10, 45, 25, 65, 15, 50, 30, 70, 5, 40, 60, 22, 55, 35];
+        var drop = frame * 25;
+        if (wx == WX_RAIN) {
+            dc.setColor(night ? 0x5C7A9E : 0xCFE8FF, Graphics.COLOR_TRANSPARENT);
+        } else {
+            dc.setColor(night ? 0xB8C4D6 : 0xFFFFFF, Graphics.COLOR_TRANSPARENT);
+        }
+        for (var i = 0; i < xs.size(); i++) {
+            var px = (w * xs[i]) / 100;
+            var py = (h * ((ys[i] + drop) % 100)) / 100;
+            if (wx == WX_RAIN) {
+                dc.fillRectangle(px, py, 2, 7);
+            } else {
+                dc.fillCircle(px, py, 2);
+            }
+        }
+    }
+
+    // Re-read the weather at most every 10 minutes; the scene only cares about
+    // a coarse kind, and getCurrentConditions isn't free.
+    function currentWeatherKind() as Number {
+        var now = Time.now().value();
+        if (weatherCheckedAt != 0 && (now - weatherCheckedAt) < 600) {
+            return weatherKind;
+        }
+        weatherCheckedAt = now;
+        weatherKind = readWeatherKind();
+        return weatherKind;
+    }
+
+    function readWeatherKind() as Number {
+        if (!(Toybox has :Weather)) {
+            return WX_CLEAR;
+        }
+        try {
+            var cc = Weather.getCurrentConditions();
+            if (cc == null || cc.condition == null) {
+                return WX_CLEAR;
+            }
+            switch (cc.condition) {
+                case Weather.CONDITION_SNOW:
+                case Weather.CONDITION_LIGHT_SNOW:
+                case Weather.CONDITION_HEAVY_SNOW:
+                case Weather.CONDITION_RAIN_SNOW:
+                case Weather.CONDITION_LIGHT_RAIN_SNOW:
+                case Weather.CONDITION_HEAVY_RAIN_SNOW:
+                case Weather.CONDITION_WINTRY_MIX:
+                case Weather.CONDITION_CHANCE_OF_SNOW:
+                case Weather.CONDITION_CHANCE_OF_RAIN_SNOW:
+                case Weather.CONDITION_CLOUDY_CHANCE_OF_SNOW:
+                case Weather.CONDITION_CLOUDY_CHANCE_OF_RAIN_SNOW:
+                case Weather.CONDITION_FLURRIES:
+                case Weather.CONDITION_FREEZING_RAIN:
+                case Weather.CONDITION_SLEET:
+                case Weather.CONDITION_ICE_SNOW:
+                case Weather.CONDITION_ICE:
+                case Weather.CONDITION_HAIL:
+                    return WX_SNOW;
+                case Weather.CONDITION_RAIN:
+                case Weather.CONDITION_LIGHT_RAIN:
+                case Weather.CONDITION_HEAVY_RAIN:
+                case Weather.CONDITION_SCATTERED_SHOWERS:
+                case Weather.CONDITION_LIGHT_SHOWERS:
+                case Weather.CONDITION_SHOWERS:
+                case Weather.CONDITION_HEAVY_SHOWERS:
+                case Weather.CONDITION_CHANCE_OF_SHOWERS:
+                case Weather.CONDITION_CLOUDY_CHANCE_OF_RAIN:
+                case Weather.CONDITION_DRIZZLE:
+                case Weather.CONDITION_THUNDERSTORMS:
+                case Weather.CONDITION_SCATTERED_THUNDERSTORMS:
+                case Weather.CONDITION_CHANCE_OF_THUNDERSTORMS:
+                case Weather.CONDITION_UNKNOWN_PRECIPITATION:
+                case Weather.CONDITION_TROPICAL_STORM:
+                case Weather.CONDITION_HURRICANE:
+                    return WX_RAIN;
+                // PARTLY_CLOUDY intentionally stays "clear": the clear scene
+                // already has a couple of clouds, and greying out the most
+                // common forecast would hide the sun most days.
+                case Weather.CONDITION_CLOUDY:
+                case Weather.CONDITION_MOSTLY_CLOUDY:
+                case Weather.CONDITION_FOG:
+                case Weather.CONDITION_MIST:
+                case Weather.CONDITION_HAZY:
+                case Weather.CONDITION_HAZE:
+                case Weather.CONDITION_THIN_CLOUDS:
+                case Weather.CONDITION_SMOKE:
+                    return WX_CLOUDY;
+            }
+        } catch (ex) {
+        }
+        return WX_CLEAR;
     }
 
     function drawPetChooser(dc as Dc) as Void {

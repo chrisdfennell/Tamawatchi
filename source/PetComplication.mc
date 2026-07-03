@@ -4,7 +4,7 @@ import Toybox.Lang;
 // Publishes the pet's wellbeing as a Connect IQ complication so it can be shown
 // on the user's watch face (publisher id 0, defined in complications.xml).
 // All calls are guarded: devices without complication support simply skip.
-(:glance)
+(:glance, :background)
 class PetComplication {
     static const PET_MOOD_ID = 0;
 

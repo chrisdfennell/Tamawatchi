@@ -3,43 +3,44 @@ import Toybox.Lang;
 import Toybox.Sensor;
 import Toybox.System;
 import Toybox.Time;
+import Toybox.UserProfile;
 
-// Everything here is (:glance)-annotated: the glance view drives the pet model,
+// Everything here is (:glance, :background)-annotated: the glance view drives the pet model,
 // so it must all be loadable inside the glance memory budget.
-(:glance) const PET_DOG = 0;
-(:glance) const PET_CAT = 1;
-(:glance) const PET_DRAGON = 2;
-(:glance) const PET_PENGUIN = 3;
-(:glance) const PET_FOX = 4;
+(:glance, :background) const PET_DOG = 0;
+(:glance, :background) const PET_CAT = 1;
+(:glance, :background) const PET_DRAGON = 2;
+(:glance, :background) const PET_PENGUIN = 3;
+(:glance, :background) const PET_FOX = 4;
 
-(:glance) const STAGE_EGG = 0;
-(:glance) const STAGE_BABY = 1;
-(:glance) const STAGE_TEEN = 2;
-(:glance) const STAGE_ADULT = 3;
+(:glance, :background) const STAGE_EGG = 0;
+(:glance, :background) const STAGE_BABY = 1;
+(:glance, :background) const STAGE_TEEN = 2;
+(:glance, :background) const STAGE_ADULT = 3;
 
-(:glance) const MOOD_IDLE = 0;
-(:glance) const MOOD_HAPPY = 1;
-(:glance) const MOOD_SAD = 2;
-(:glance) const MOOD_SLEEP = 3;
-(:glance) const MOOD_SICK = 4;
-(:glance) const MOOD_GHOST = 5;
+(:glance, :background) const MOOD_IDLE = 0;
+(:glance, :background) const MOOD_HAPPY = 1;
+(:glance, :background) const MOOD_SAD = 2;
+(:glance, :background) const MOOD_SLEEP = 3;
+(:glance, :background) const MOOD_SICK = 4;
+(:glance, :background) const MOOD_GHOST = 5;
 
-(:glance) const SLEEP_SECONDS = 3 * 3600;
-(:glance) const MAX_POOP = 4;
+(:glance, :background) const SLEEP_SECONDS = 3 * 3600;
+(:glance, :background) const MAX_POOP = 4;
 
 // Adult form, decided by how well the pet was cared for as it grew up.
-(:glance) const FORM_NEUTRAL = 0;
-(:glance) const FORM_RADIANT = 1;
-(:glance) const FORM_GRUMPY = 2;
+(:glance, :background) const FORM_NEUTRAL = 0;
+(:glance, :background) const FORM_RADIANT = 1;
+(:glance, :background) const FORM_GRUMPY = 2;
 
 // Inherited trait passed to the next generation; each eases one stat's decay.
-(:glance) const TRAIT_NONE = 0;
-(:glance) const TRAIT_HARDY = 1;      // health
-(:glance) const TRAIT_CHEERFUL = 2;   // happiness
-(:glance) const TRAIT_TIDY = 3;       // cleanliness
-(:glance) const TRAIT_ENERGETIC = 4;  // energy
+(:glance, :background) const TRAIT_NONE = 0;
+(:glance, :background) const TRAIT_HARDY = 1;      // health
+(:glance, :background) const TRAIT_CHEERFUL = 2;   // happiness
+(:glance, :background) const TRAIT_TIDY = 3;       // cleanliness
+(:glance, :background) const TRAIT_ENERGETIC = 4;  // energy
 
-(:glance)
+(:glance, :background)
 class Pet {
     var petType = PET_CAT;
     var name = "Cat";
@@ -171,11 +172,14 @@ class Pet {
             lastMessage = "Good morning!";
         }
 
-        // At night a tired pet nods off on its own (unless just woken).
+        // Sleep sync: the pet keeps its owner's schedule. Inside the user's
+        // sleep window (from the Garmin Connect profile, falling back to
+        // 22:00-06:00) it settles down on its own -- unless it was just woken
+        // -- and sleeps until the owner's usual wake time.
         var clock = System.getClockTime();
-        var night = (clock.hour >= 22 || clock.hour < 6);
-        if (alive && stage != STAGE_EGG && sleepUntil == 0 && night && energy < 35 && now >= wakeGraceUntil) {
-            sleepUntil = now + SLEEP_SECONDS;
+        var daySecs = clock.hour * 3600 + clock.min * 60 + clock.sec;
+        if (alive && stage != STAGE_EGG && sleepUntil == 0 && now >= wakeGraceUntil && inSleepWindow(daySecs)) {
+            sleepUntil = now + secsUntilWake(daySecs);
             lastMessage = "Getting sleepy...";
         }
 
@@ -309,6 +313,49 @@ class Pet {
 
     function isSleeping() as Boolean {
         return alive && sleepUntil != 0 && Time.now().value() < sleepUntil;
+    }
+
+    // The owner's sleep window as [start, end] in seconds since midnight, from
+    // the Garmin Connect profile when set, else 22:00-06:00.
+    function sleepWindow() as Array<Number> {
+        var start = 22 * 3600;
+        var end = 6 * 3600;
+        try {
+            var prof = UserProfile.getProfile();
+            if (prof != null && prof.sleepTime != null && prof.wakeTime != null) {
+                start = prof.sleepTime.value().toNumber();
+                end = prof.wakeTime.value().toNumber();
+            }
+        } catch (ex) {
+        }
+        return [start, end];
+    }
+
+    function inSleepWindow(daySecs as Number) as Boolean {
+        var win = sleepWindow();
+        var start = win[0];
+        var end = win[1];
+        if (start == end) {
+            return false;
+        }
+        if (start < end) {
+            return daySecs >= start && daySecs < end;
+        }
+        // Window wraps midnight (the usual case, e.g. 22:00 -> 06:00).
+        return daySecs >= start || daySecs < end;
+    }
+
+    // Seconds from `daySecs` until the wake end of the sleep window, capped so
+    // a strange profile can't put the pet to bed for most of a day.
+    function secsUntilWake(daySecs as Number) as Number {
+        var remain = sleepWindow()[1] - daySecs;
+        if (remain <= 0) {
+            remain += 86400;
+        }
+        if (remain > 36000) {
+            remain = 36000;
+        }
+        return remain;
     }
 
     function discipline() as String {

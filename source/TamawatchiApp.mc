@@ -1,14 +1,15 @@
 import Toybox.Application;
 import Toybox.Attention;
+import Toybox.Background;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-// (:glance)-annotated code is all that gets loaded in glance mode. Without the
-// annotations the entire app must fit the glance memory limit, which small
-// devices (e.g. Instinct, ~33 KB) can't hold.
-(:glance)
+// (:glance)/(:background)-annotated code is all that gets loaded in those
+// modes. Without the annotations the entire app must fit the glance memory
+// limit, which small devices (e.g. Instinct, ~33 KB) can't hold.
+(:glance, :background)
 class TamawatchiApp extends Application.AppBase {
     var pet;
 
@@ -57,6 +58,7 @@ class TamawatchiApp extends Application.AppBase {
 
     function getInitialView() {
         System.println("Tamawatchi getInitialView");
+        registerBackgroundEvents();
         if (pet == null) {
             pet = StorageManager.hasPet() ? StorageManager.loadPet() : new Pet();
         }
@@ -64,10 +66,25 @@ class TamawatchiApp extends Application.AppBase {
         return [ view, new TamawatchiInputDelegate(view, pet) ];
     }
 
+    // The background temporal event keeps the pet simulation and the watch-face
+    // complication fresh while the app is closed. Registered from the
+    // foreground entry points only; registration persists across app exits.
+    function registerBackgroundEvents() as Void {
+        try {
+            Background.registerForTemporalEvent(new Time.Duration(900));
+        } catch (ex) {
+        }
+    }
+
+    function getServiceDelegate() {
+        return [ new TamawatchiBackgroundService() ];
+    }
+
     // The glance is the always-one-swipe-away ambient surface: it advances the
     // pet from the clock, persists it, and republishes the complication so the
     // value on the user's watch face stays fresh whenever the glance is shown.
     function getGlanceView() {
+        registerBackgroundEvents();
         if (pet == null) {
             pet = StorageManager.hasPet() ? StorageManager.loadPet() : new Pet();
         }
@@ -95,4 +112,24 @@ class TamawatchiApp extends Application.AppBase {
 
 function getApp() as TamawatchiApp {
     return Application.getApp() as TamawatchiApp;
+}
+
+// Fires every ~15 minutes while the app is closed: advance the pet from the
+// clock, persist it, and republish the complication so the watch face never
+// shows stale wellbeing data.
+(:background)
+class TamawatchiBackgroundService extends System.ServiceDelegate {
+    function initialize() {
+        ServiceDelegate.initialize();
+    }
+
+    function onTemporalEvent() as Void {
+        if (StorageManager.hasPet()) {
+            var pet = StorageManager.loadPet();
+            pet.updateFromClock();
+            StorageManager.savePet(pet);
+            PetComplication.publish(pet);
+        }
+        Background.exit(null);
+    }
 }
